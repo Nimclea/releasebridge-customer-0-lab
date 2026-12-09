@@ -29,7 +29,7 @@ jobs:
             sudo apt-get update
           fi
           apt-cache policy docker-ce-rootless-extras
-          sudo apt-get install -y --no-install-recommends uidmap slirp4netns fuse-overlayfs docker-ce-rootless-extras
+          sudo apt-get install -y --no-install-recommends procps uidmap slirp4netns fuse-overlayfs docker-ce-rootless-extras
           command -v dockerd-rootless.sh
           command -v newuidmap
           command -v newgidmap
@@ -42,7 +42,8 @@ jobs:
           if ! grep -q '^rb-behavior-sandbox:' /etc/subuid; then sudo usermod --add-subuids 231072-296607 rb-behavior-sandbox; fi
           if ! grep -q '^rb-behavior-sandbox:' /etc/subgid; then sudo usermod --add-subgids 231072-296607 rb-behavior-sandbox; fi
           sudo install -d -o "$sandbox_uid" -g "$sandbox_uid" -m 0700 "/run/user/$sandbox_uid"
-          sudo -u rb-behavior-sandbox env HOME=/home/rb-behavior-sandbox XDG_RUNTIME_DIR="/run/user/$sandbox_uid" PATH=/usr/bin:/bin dockerd-rootless.sh >"$RUNNER_TEMP/rb-rootless-dockerd.log" 2>&1 &
+          sudo -u rb-behavior-sandbox env PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/sh -c "command -v sysctl && command -v dockerd-rootless.sh"
+          sudo -u rb-behavior-sandbox env HOME=/home/rb-behavior-sandbox XDG_RUNTIME_DIR="/run/user/$sandbox_uid" PATH=/usr/sbin:/usr/bin:/sbin:/bin dockerd-rootless.sh >"$RUNNER_TEMP/rb-rootless-dockerd.log" 2>&1 &
           for attempt in $(seq 1 60); do
             if [ -S "/run/user/$sandbox_uid/docker.sock" ]; then break; fi
             sleep 1
