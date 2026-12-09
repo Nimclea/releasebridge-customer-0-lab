@@ -14,7 +14,7 @@ const SHARED='771e7271f512fb105566c06413b2e249d2221317';
 const ORIGINAL='e1e072d8cd1f5c21d18b18ea7f9590c5f1f3eae1';
 const REPAIRED='b8fe23d88a9754fcbe1f77ae7fe320837acd6326';
 const ORACLE='191c38cc7544b6eae139403e5d49577d8af9c063';
-const VERIFIER='ce0cba6ea4394c82bca1bc98e7d620a912f358a1';
+const VERIFIER='aeeaabe2c5ebab1fcdd05f57d1a628665deb17b3';
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const blob=b=>crypto.createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
 const git=(...a)=>cp.execFileSync('git',a,{maxBuffer:8*1024*1024});
@@ -64,6 +64,13 @@ function main(){
    const docker=(args,{env=process.env,timeout=30000,maxBuffer=65536}={})=>{
     const r=cp.spawnSync('docker',args,{encoding:'utf8',env,timeout,maxBuffer,shell:false,windowsHide:true});
     records.push({args,code:r.status,signal:r.signal??null,error:r.error?.code??null,stdout:r.stdout??'',stderr:r.stderr??''});
+    if(args[0]==='start'){
+      console.log('R01_RAW_TEST_OUTPUT='+JSON.stringify({
+        code:r.status,
+        stdout:r.stdout,
+        stderr:r.stderr
+      }));
+    }
     if(r.error||r.status!==0||r.signal)throw Error('R01_DOCKER_OPERATION_FAILED:'+args[0]);
 
     if(args[0]==='image' && args[1]==='inspect'){

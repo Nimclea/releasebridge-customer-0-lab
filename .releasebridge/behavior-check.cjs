@@ -99,7 +99,7 @@ function sandboxArguments({image,inputPath,runId,testFiles}){
   '--user=65532:65532','--cap-drop=ALL','--security-opt=no-new-privileges:true','--pids-limit=64','--memory=512m','--memory-swap=512m','--cpus=1',
   '--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777','--mount',`type=bind,source=${inputPath},target=/workspace,readonly`,
   '--attach=stdout','--attach=stderr','--init','--restart=no','--no-healthcheck','--label',`rb.behavior.run=${runId}`,'--env=HOME=/tmp','--env=TMPDIR=/tmp','--env=TEMP=/tmp',
-  '--env=NODE_OPTIONS=','--env=NODE_ENV=production','--workdir=/workspace','--entrypoint=/usr/local/bin/node',image,'--import','/workspace/__isolation_preflight__.mjs','--test',...testPaths];
+  '--env=NODE_OPTIONS=','--env=NODE_ENV=production','--workdir=/workspace','--entrypoint=/usr/local/bin/node',image,'--import','/workspace/__isolation_preflight__.mjs','--test','--test-reporter=tap',...testPaths];
 }
 function verifyContainer(c,{imageId,inputPath,expectedTests=[],runId}){
  const h=c?.HostConfig,e=c?.Config,m=c?.Mounts||[],tmpfs=h?.Tmpfs||{};
@@ -114,7 +114,7 @@ function verifyContainer(c,{imageId,inputPath,expectedTests=[],runId}){
    h?.MemorySwap!==536870912||h?.NanoCpus!==1000000000||h?.ShmSize!==16777216||h?.Init!==true||h?.RestartPolicy?.Name!=='no'||h?.PidMode||h?.UsernsMode||
    h?.IpcMode!=='private'||h?.CgroupnsMode!=='private'||Object.keys(tmpfs).length!==1||tmpfs['/tmp']!=='rw,noexec,nosuid,nodev,size=64m,mode=1777'||
    (h?.Binds||[]).length||!mountOk||e?.WorkingDir!=='/workspace'||JSON.stringify(e?.Entrypoint)!==JSON.stringify(['/usr/local/bin/node'])||
-   JSON.stringify(cmd)!==JSON.stringify(['--import','/workspace/__isolation_preflight__.mjs','--test',...expectedTests])||
+   JSON.stringify(cmd)!==JSON.stringify(['--import','/workspace/__isolation_preflight__.mjs','--test','--test-reporter=tap',...expectedTests])||
    e?.AttachStdin===true||e?.AttachStdout!==true||e?.AttachStderr!==true||e?.OpenStdin===true||e?.ExposedPorts&&Object.keys(e.ExposedPorts).length||
    (h?.PortBindings&&Object.keys(h.PortBindings).length)||(h?.Links||[]).length||(h?.ExtraHosts||[]).length||(h?.VolumesFrom||[]).length||
    (h?.Sysctls&&Object.keys(h.Sysctls).length)||h?.LogConfig?.Type!=='none'||e?.Labels?.['rb.behavior.run']!==runId)fail('BEHAVIOR_CONTAINER_ISOLATION_MISMATCH');
