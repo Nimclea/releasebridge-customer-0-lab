@@ -65,6 +65,31 @@ function main(){
     const r=cp.spawnSync('docker',args,{encoding:'utf8',env,timeout,maxBuffer,shell:false,windowsHide:true});
     records.push({args,code:r.status,signal:r.signal??null,error:r.error?.code??null,stdout:r.stdout??'',stderr:r.stderr??''});
     if(r.error||r.status!==0||r.signal)throw Error('R01_DOCKER_OPERATION_FAILED:'+args[0]);
+
+    if(args[0]==='image' && args[1]==='inspect'){
+      const rows=JSON.parse(r.stdout);
+      const digest='sha256:d8e448a56fc63242f70026718378bd4b00f8c82e78d20eefb199224a4d8e33d8';
+      const expected='docker.io/library/node@'+digest;
+      for(const row of rows){
+        console.log('R01_RAW_IMAGE_FACTS='+JSON.stringify({
+          Id:row.Id,
+          RepoDigests:row.RepoDigests,
+          Os:row.Os,
+          Architecture:row.Architecture
+        }));
+        if(Array.isArray(row.RepoDigests)){
+          row.RepoDigests=row.RepoDigests.map(ref=>{
+            if(ref==='node@'+digest ||
+               ref==='library/node@'+digest){
+              console.log('R01_CANONICAL_ALIAS='+ref);
+              return expected;
+            }
+            return ref;
+          });
+        }
+      }
+      return JSON.stringify(rows);
+    }
     return String(r.stdout??'').trim();
    };
    process.env.RB_HEAD_SHA=revision;
