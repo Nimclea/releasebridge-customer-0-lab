@@ -29,7 +29,7 @@ jobs:
             sudo apt-get update
           fi
           apt-cache policy docker-ce-rootless-extras
-          sudo apt-get install -y --no-install-recommends procps uidmap slirp4netns fuse-overlayfs docker-ce-rootless-extras
+          sudo apt-get install -y --no-install-recommends procps dbus-user-session uidmap slirp4netns fuse-overlayfs docker-ce-rootless-extras
           command -v dockerd-rootless.sh
           command -v newuidmap
           command -v newgidmap
@@ -41,15 +41,27 @@ jobs:
           sandbox_uid="$(id -u rb-behavior-sandbox)"
           if ! grep -q '^rb-behavior-sandbox:' /etc/subuid; then sudo usermod --add-subuids 231072-296607 rb-behavior-sandbox; fi
           if ! grep -q '^rb-behavior-sandbox:' /etc/subgid; then sudo usermod --add-subgids 231072-296607 rb-behavior-sandbox; fi
-          sudo install -d -o "$sandbox_uid" -g "$sandbox_uid" -m 0700 "/run/user/$sandbox_uid"
-          sudo -u rb-behavior-sandbox env PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/sh -c "command -v sysctl && command -v dockerd-rootless.sh"
-          sudo -u rb-behavior-sandbox env HOME=/home/rb-behavior-sandbox XDG_RUNTIME_DIR="/run/user/$sandbox_uid" PATH=/usr/sbin:/usr/bin:/sbin:/bin dockerd-rootless.sh >"$RUNNER_TEMP/rb-rootless-dockerd.log" 2>&1 &
+          sandbox_home=/home/rb-behavior-sandbox
+          sandbox_gid="$(id -g rb-behavior-sandbox)"
+          sudo install -d -m 0700 -o "$sandbox_uid" -g "$sandbox_gid" "$sandbox_home/.config/docker" "$sandbox_home/.local/share"
+          printf "{}\n" | sudo -u rb-behavior-sandbox tee "$sandbox_home/.config/docker/daemon.json" >/dev/null
+          sudo install -d -m 0755 "/etc/systemd/system/user@$sandbox_uid.service.d"
+          printf "[Service]\nDelegate=cpu cpuset io memory pids\n" | sudo tee "/etc/systemd/system/user@$sandbox_uid.service.d/rb-delegate.conf"
+          sudo systemctl daemon-reload
+          sudo loginctl enable-linger rb-behavior-sandbox
+          sudo systemctl start "user@$sandbox_uid.service"
+          cg="$(systemctl show "user@$sandbox_uid.service" -p ControlGroup --value)"
+          controllers="$(cat "/sys/fs/cgroup$cg/cgroup.controllers")"
+          for controller in cpu memory pids; do
+            grep -qw "$controller" <<<"$controllers"
+          done
+          sudo -u rb-behavior-sandbox env -i HOME="$sandbox_home" PATH=/usr/sbin:/usr/bin:/sbin:/bin XDG_RUNTIME_DIR="/run/user/$sandbox_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$sandbox_uid/bus" systemd-run --user --unit=rb-r01-docker --property=Delegate=yes --property=Type=simple /usr/bin/env -i HOME="$sandbox_home" PATH=/usr/sbin:/usr/bin:/sbin:/bin XDG_CONFIG_HOME="$sandbox_home/.config" XDG_DATA_HOME="$sandbox_home/.local/share" XDG_RUNTIME_DIR="/run/user/$sandbox_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$sandbox_uid/bus" /usr/bin/dockerd-rootless.sh --config-file="$sandbox_home/.config/docker/daemon.json" --exec-opt=native.cgroupdriver=systemd
           for attempt in $(seq 1 60); do
             if [ -S "/run/user/$sandbox_uid/docker.sock" ]; then break; fi
             sleep 1
           done
           if ! test -S "/run/user/$sandbox_uid/docker.sock"; then
-            cat "$RUNNER_TEMP/rb-rootless-dockerd.log"
+            sudo journalctl "_UID=$sandbox_uid" "_SYSTEMD_USER_UNIT=rb-r01-docker.service" --no-pager -n 160
             exit 1
           fi
           sudo chgrp "$runner_gid" "/run/user/$sandbox_uid"
@@ -59,7 +71,8 @@ jobs:
           test "$sandbox_uid" != "$runner_uid"
           export XDG_RUNTIME_DIR="/run/user/$sandbox_uid"
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
-          security_options="$(docker info --format '{{json .SecurityOptions}}')"
+          security_options="$(docker --host "$DOCKER_HOST" info --format '{{json .SecurityOptions}}')"
+          test "$(docker --host "$DOCKER_HOST" info --format '{{.CgroupDriver}} {{.CgroupVersion}}')" = "systemd 2"
           grep -q 'name=rootless' <<<"$security_options"
           grep -q 'name=seccomp,profile=builtin' <<<"$security_options"
           printf 'RB_SANDBOX_UID=%s\n' "$sandbox_uid" >> "$GITHUB_ENV"
