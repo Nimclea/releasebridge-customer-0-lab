@@ -126,8 +126,8 @@ function boundedInputPath(root){if(!path.isAbsolute(root)||/[,\n]/.test(root))fa
 function prepareInput({root,sourceRef,claims}){
  if(!path.isAbsolute(root))fail('SANDBOX_INPUT_PATH_INVALID');
  const testsRoot=path.join(root,'__accepted_tests__');fs.mkdirSync(path.join(root,'src'),{recursive:true});fs.mkdirSync(testsRoot,{recursive:true});let total=0;const dirs=new Set([root,path.join(root,'src'),testsRoot]);
- const rows=git('ls-tree','-r','-l','--full-tree',sourceRef,'--','src').split(/\n?\n/).filter(Boolean),srcList=[];
- for(const row of rows){const m=row.match(/^100(?:644|755) blob [a-f0-9]{40} \d+\t(src\/.+)$/);if(!m||!safePath(m[1]))fail('SOURCE_TREE_CONTAINS_UNSUPPORTED_ENTRY');srcList.push(m[1]);}
+ const rows=git('ls-tree','-r','-l','-z','--full-tree',sourceRef,'--','src').split('\0').filter(Boolean),srcList=[];
+ for(const row of rows){const m=row.match(/^100(?:644|755) blob [a-f0-9]{40} +\d+\t(src\/.+)$/);if(!m||!safePath(m[1]))fail('SOURCE_TREE_CONTAINS_UNSUPPORTED_ENTRY');srcList.push(m[1]);}
  if(!srcList.length||srcList.length>10000)fail('SOURCE_TREE_UNAVAILABLE');
  for(const p of srcList){const b=bytesAt(sourceRef,p);total+=b.length;if(b.length>4*1024*1024||total>MAX_INPUT_BYTES)fail('SANDBOX_INPUT_LIMIT');const dest=path.join(root,...p.split('/'));fs.mkdirSync(path.dirname(dest),{recursive:true});dirs.add(path.dirname(dest));fs.writeFileSync(dest,b,{flag:'wx',mode:0o644});}
  const names=new Set();for(const c of claims)for(const t of c.tests){if(names.has(t.name)||!safePath(t.name))fail('TEST_NAME_COLLISION_OR_PATH');names.add(t.name);const b=Buffer.from(t.bytes_base64,'base64');if(b.length>256*1024||total+b.length>MAX_INPUT_BYTES||sha(b)!==t.sha256)fail('SANDBOX_INPUT_LIMIT_OR_TEST_DIGEST');total+=b.length;const dest=path.join(testsRoot,t.name+'.test.mjs');fs.mkdirSync(path.dirname(dest),{recursive:true});dirs.add(path.dirname(dest));fs.writeFileSync(dest,b,{flag:'wx',mode:0o644});}
