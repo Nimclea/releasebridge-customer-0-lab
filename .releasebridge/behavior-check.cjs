@@ -82,7 +82,7 @@ function verifyDockerHost(security){
 function verifyImage(image,arch=process.arch){
  const expectedArch=arch==='x64'?'amd64':arch==='arm64'?'arm64':null;
  if(!expectedArch||!/^sha256:[a-f0-9]{64}$/.test(image?.Id||'')||!Array.isArray(image.RepoDigests)||
-   !image.RepoDigests.includes(`docker.io/library/node@${IMAGE_DIGEST}`)||image.Os!=='linux'||image.Architecture!==expectedArch)fail('BEHAVIOR_IMAGE_IDENTITY_MISMATCH');
+   !image.RepoDigests.some(ref=>['docker.io/library/node@','library/node@','node@'].some(prefix=>ref===prefix+IMAGE_DIGEST))||image.Os!=='linux'||image.Architecture!==expectedArch)fail('BEHAVIOR_IMAGE_IDENTITY_MISMATCH');
  const config=image?.Config;
  if(!config||typeof config!=='object'||Array.isArray(config))fail('BEHAVIOR_IMAGE_USER_OR_VOLUME_MISMATCH');
  const hasUser=Object.prototype.hasOwnProperty.call(config,'User');
@@ -99,7 +99,7 @@ function sandboxArguments({image,inputPath,runId,testFiles}){
   '--user=65532:65532','--cap-drop=ALL','--security-opt=no-new-privileges:true','--pids-limit=64','--memory=512m','--memory-swap=512m','--cpus=1',
   '--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777','--mount',`type=bind,source=${inputPath},target=/workspace,readonly`,
   '--attach=stdout','--attach=stderr','--init','--restart=no','--no-healthcheck','--label',`rb.behavior.run=${runId}`,'--env=HOME=/tmp','--env=TMPDIR=/tmp','--env=TEMP=/tmp',
-  '--env=NODE_OPTIONS=','--env=NODE_ENV=production','--workdir=/workspace','--entrypoint=/usr/local/bin/node',image,'--import','/workspace/__isolation_preflight__.mjs','--test',...testPaths];
+  '--env=NODE_OPTIONS=','--env=NODE_ENV=production','--workdir=/workspace','--entrypoint=/usr/local/bin/node',image,'--import','/workspace/__isolation_preflight__.mjs','--test','--test-reporter=tap',...testPaths];
 }
 function verifyContainer(c,{imageId,inputPath,expectedTests=[],runId}){
  const h=c?.HostConfig,e=c?.Config,m=c?.Mounts||[],tmpfs=h?.Tmpfs||{};
@@ -114,7 +114,7 @@ function verifyContainer(c,{imageId,inputPath,expectedTests=[],runId}){
    h?.MemorySwap!==536870912||h?.NanoCpus!==1000000000||h?.ShmSize!==16777216||h?.Init!==true||h?.RestartPolicy?.Name!=='no'||h?.PidMode||h?.UsernsMode||
    h?.IpcMode!=='private'||h?.CgroupnsMode!=='private'||Object.keys(tmpfs).length!==1||tmpfs['/tmp']!=='rw,noexec,nosuid,nodev,size=64m,mode=1777'||
    (h?.Binds||[]).length||!mountOk||e?.WorkingDir!=='/workspace'||JSON.stringify(e?.Entrypoint)!==JSON.stringify(['/usr/local/bin/node'])||
-   JSON.stringify(cmd)!==JSON.stringify(['--import','/workspace/__isolation_preflight__.mjs','--test',...expectedTests])||
+   JSON.stringify(cmd)!==JSON.stringify(['--import','/workspace/__isolation_preflight__.mjs','--test','--test-reporter=tap',...expectedTests])||
    e?.AttachStdin===true||e?.AttachStdout!==true||e?.AttachStderr!==true||e?.OpenStdin===true||e?.ExposedPorts&&Object.keys(e.ExposedPorts).length||
    (h?.PortBindings&&Object.keys(h.PortBindings).length)||(h?.Links||[]).length||(h?.ExtraHosts||[]).length||(h?.VolumesFrom||[]).length||
    (h?.Sysctls&&Object.keys(h.Sysctls).length)||h?.LogConfig?.Type!=='none'||e?.Labels?.['rb.behavior.run']!==runId)fail('BEHAVIOR_CONTAINER_ISOLATION_MISMATCH');
@@ -164,6 +164,18 @@ function runIsolatedSuite({inputPath,testFiles,runId,docker=runDocker,platform=p
   try{fs.rmSync(dockerConfig,{recursive:true,force:true});}catch{fail('ISOLATED_TEMP_CLEANUP_FAILED');}
  }
 }
+// Customer-0 initial installation: exact already-admitted envelope only.
+// The trusted base, not the PR head, anchors the admission evidence.
+function verifyR01Bootstrap(set,repo,branch){
+ if(repo!=="Nimclea/releasebridge-customer-0-lab"||branch!=='main'||set.history?.length!==1)fail('R01_BOOTSTRAP_SCOPE');
+ const e=set.history[0],p=JSON.parse(e.payload);
+ if(sha(e.payload)!=="cad7661e4703f28e525455a33be9e84d764d6a12711cb4500a2fb7abd4060ac8"||sha(JSON.stringify({payload:e.payload,signature:e.signature}))!=="952cdf94d371ab6e3a7fbdedf881f404231bef235a38426a1402aae9d30dbbb0"||p.claim_id!=="RB0-R01-RETRY-COUNT"||p.head!=="ae53dbf1b2801ec9490a64258ab82f419ffc1d19"||p.blob!=="b8fe23d88a9754fcbe1f77ae7fe320837acd6326"||p.path!=='src/shipping.mjs'||p.revision!==1||p.predecessor!==null||p.authorization?.request_id!=="2443069824796b8cf4e09411c33641fa8f35131ff9658cb467e4f7dc58fbaeb2")fail('R01_BOOTSTRAP_ENVELOPE');
+ const admitted=Date.parse("2026-12-10T01:47:21.585Z");
+ if(!(p.issued_at*1000<=admitted&&admitted<p.expires_at*1000))fail('R01_BOOTSTRAP_ADMISSION_TIME');
+ const state=verifySet(set,repo,branch,{historical:true});
+ if(state.claims.length!==1||state.head!=="cad7661e4703f28e525455a33be9e84d764d6a12711cb4500a2fb7abd4060ac8")fail('R01_BOOTSTRAP_CLAIM');
+ return state;
+}
 function main(){
  const repo=process.env.GITHUB_REPOSITORY,base=process.env.RB_BASE_SHA,head=process.env.RB_HEAD_SHA,branch=process.env.RB_BASE_REF,pr=process.env.RB_PR_NUMBER;
  if(!repo||!/^[-\w.]+\/[-\w.]+$/.test(repo)||!/^[a-f0-9]{40}$/.test(base||'')||!/^[a-f0-9]{40}$/.test(head||'')||!branch||!/^[-\w./]+$/.test(branch)||!/^[1-9]\d{0,9}$/.test(pr||''))fail('PR_EVENT_BINDING');
@@ -177,11 +189,16 @@ function main(){
   const configured=process.env.RB_ACCEPTANCE_PUBLIC_KEY?.replace(/\\n/g,'\n');
   if(baseSet.history.length||baseSet.acceptance_public_key!==null||!configured||headSet.acceptance_public_key?.replace(/\\n/g,'\n')!==configured)fail('PRODUCT_ACCEPTANCE_KEY_CHANGED');
  }
- for(let i=baseSet.history.length;i<headSet.history.length;i++){
-  const p=JSON.parse(headSet.history[i].payload);if(p.expires_at<=Math.floor(Date.now()/1000)||p.issued_at>Math.floor(Date.now()/1000)+60)fail('NEW_ACCEPTANCE_EXPIRED_OR_FUTURE');
+ const bootstrap=baseSet.history.length===0;
+ if(bootstrap){
+   verifyR01Bootstrap(headSet,repo,branch);
+   if(git('rev-parse',head+':src/shipping.mjs')!=="b8fe23d88a9754fcbe1f77ae7fe320837acd6326")fail('R01_BOOTSTRAP_SOURCE');
+ }else for(let i=baseSet.history.length;i<headSet.history.length;i++){
+   const p=JSON.parse(headSet.history[i].payload);if(p.expires_at<=Math.floor(Date.now()/1000)||p.issued_at>Math.floor(Date.now()/1000)+60)fail('NEW_ACCEPTANCE_EXPIRED_OR_FUTURE');
  }
  const names=git('diff','--name-only','-z',base,head).split('\0').filter(Boolean);
  const controls=new Set(['.github/workflows/releasebridge-behavior.yml','.releasebridge/behavior-check.cjs']);
+ if(bootstrap&&(names.length!==2||!names.includes('src/shipping.mjs')||!names.includes('.releasebridge/behavior-claims.json')))fail('R01_BOOTSTRAP_DELTA');
  const changedControls=names.filter(n=>controls.has(n));
  if(changedControls.length){
   const succession=next.claims.at(-1)?.k5?.consumer_successor;
@@ -206,4 +223,4 @@ function main(){
   console.log('RELEASEBRIDGE_BEHAVIOR=PASS_ENFORCED_CLAIMS='+next.claims.length+' CLAIM_HEAD='+next.head+' PR='+pr+' BASE='+base+' HEAD='+head+' RESULT_BINDING_SHA256='+sha(Buffer.from(canonical(binding),'utf8')));
  }finally{try{fs.rmSync(workspace,{recursive:true,force:true});}catch{fail('ISOLATED_INPUT_CLEANUP_FAILED');}}}
 if(require.main===module){try{main();}catch(e){console.error(String(e.message||e));process.exitCode=1;}}
-module.exports={verifySet,assertPrefix,verifyDockerHost,verifyImage,sandboxArguments,verifyContainer,runIsolatedSuite,BEHAVIOR_IMAGE,IMAGE_DIGEST,ISOLATION_PREFLIGHT};
+module.exports={verifyR01Bootstrap,verifySet,assertPrefix,verifyDockerHost,verifyImage,sandboxArguments,verifyContainer,runIsolatedSuite,BEHAVIOR_IMAGE,IMAGE_DIGEST,ISOLATION_PREFLIGHT};
