@@ -2,7 +2,8 @@ import { nonnegativeInteger, positiveInteger } from './shared.mjs';
 
 export function retryAttempts(requested) {
   nonnegativeInteger(requested, 'requested');
-  return requested;
+  const attempts = requested;
+  return attempts;
 }
 
 export function retryDelayMs(attempt, initialMs, capMs) {
