@@ -62,6 +62,7 @@ async function currentActivation(receipt,{base,head,pr}){
  const result=await response.json();
  if(result.state!=='CURRENT' || result.receipt!==receipt || result.base!==base ||
     result.head!==head || result.pr!==pr)fail('ACTIVATION_AUTHORITY_MISMATCH');
+ return result.completion;
 }
 async function check(event,get,eligibility=currentActivation){
  const {base,head,pr}=event;
@@ -103,7 +104,6 @@ async function check(event,get,eligibility=currentActivation){
   if(p.issued_at*1000>Date.now()+60000 || (!p.behavior) || auth?.customer_id!==210114408||
      auth.repository_id!==1441046166||auth.installation_id!==177350406||!oid(auth.base)||
      !Number.isSafeInteger(auth.pr)||auth.pr<1)fail('ADDITIVE_ACCEPTANCE_OUT_OF_SCOPE');
-  if(p.expires_at*1000<=Date.now()&&!admittedCompletion(entry,completedReceipts))fail('NEW_ACCEPTANCE_EXPIRED_OR_FUTURE');
   const source=await get('/pulls/'+auth.pr);
   if(source.number!==auth.pr||source.state!=='open'||source.base.repo.id!==1441046166||source.head.repo.id!==1441046166||
      source.head.sha!==p.head||source.base.ref!==branch||(source.base.sha!==auth.base && source.base.sha!==base))fail('REPAIR_BINDING_CHANGED');
@@ -118,7 +118,10 @@ async function check(event,get,eligibility=currentActivation){
   if(changed(auth.base,base).some(n=>!installationPaths.includes(n)))fail('RECOVERY_BASE_DRIFT');
   assert.deepEqual(changed(auth.base,p.head),[p.path]);
   assert.deepEqual(files,[journal,p.path].sort());
-  await eligibility(sha(entry.payload),event);
+  const completion=await eligibility(sha(entry.payload),event);
+  if(p.expires_at*1000<=Date.now() && !admittedCompletion(entry,completedReceipts) &&
+     !(completion && completion.request_id===auth.request_id && admittedCompletion(entry,[completion])))
+   fail('NEW_ACCEPTANCE_EXPIRED_OR_FUTURE');
   const before=git('ls-tree',auth.base,'--',p.path),after=git('ls-tree',p.head,'--',p.path);
   if(!/^100644 blob /.test(before)||!after.startsWith('100644 blob '+p.blob+'\t')||
      git('ls-tree',head,'--',p.path)!==after)fail('RECOVERY_SOURCE_DRIFT');
