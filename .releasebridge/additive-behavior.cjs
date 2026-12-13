@@ -108,8 +108,13 @@ async function check(event,get,eligibility=currentActivation){
   if(source.number!==auth.pr||source.state!=='open'||source.base.repo.id!==1441046166||source.head.repo.id!==1441046166||
      source.head.sha!==p.head||source.base.ref!==branch||(source.base.sha!==auth.base && source.base.sha!==base))fail('REPAIR_BINDING_CHANGED');
   git('merge-base','--is-ancestor',auth.base,base);
+  // A linear activation reuses signed bytes without importing the repair branch's commits.
+  if(cp.spawnSync('git',['cat-file','-e',p.head+'^{commit}']).status!==0){
+   git('fetch','--no-tags','origin','refs/pull/'+auth.pr+'/head');
+   if(git('rev-parse','FETCH_HEAD')!==p.head)fail('REPAIR_BINDING_CHANGED');
+  }
   git('merge-base','--is-ancestor',auth.base,p.head);
-  git('merge-base','--is-ancestor',p.head,head);
+  git('merge-base','--is-ancestor',base,head);
   if(changed(auth.base,base).some(n=>!installationPaths.includes(n)))fail('RECOVERY_BASE_DRIFT');
   assert.deepEqual(changed(auth.base,p.head),[p.path]);
   assert.deepEqual(files,[journal,p.path].sort());
