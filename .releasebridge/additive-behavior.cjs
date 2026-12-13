@@ -49,7 +49,21 @@ function requireOwnerReview(reviews,head){
   ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state)).sort((a,b)=>b.id-a.id);
  if(decisions[0]?.state!=='APPROVED')fail('EXACT_CUSTOMER_OWNER_MAINTENANCE_DECISION_REQUIRED');
 }
-async function check(event,get){
+async function currentActivation(receipt,{base,head,pr}){
+ const origin='https://nimclea-releasebridge.onrender.com';
+ const route='/native/behavior/eligibility/'+receipt+'/'+base+'/'+head+'/'+pr;
+ const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+ url.searchParams.set('audience',origin+route);
+ const token=await fetch(url,{redirect:'error',headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}});
+ if(!token.ok)fail('ACTIVATION_IDENTITY_UNAVAILABLE');
+ const {value}=await token.json();
+ const response=await fetch(origin+route,{redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+value}});
+ if(!response.ok)fail('ACTIVATION_AUTHORITY_UNAVAILABLE');
+ const result=await response.json();
+ if(result.state!=='CURRENT' || result.receipt!==receipt || result.base!==base ||
+    result.head!==head || result.pr!==pr)fail('ACTIVATION_AUTHORITY_MISMATCH');
+}
+async function check(event,get,eligibility=currentActivation){
  const {base,head,pr}=event;
  if(!oid(base)||!oid(head)||!Number.isSafeInteger(pr)||pr<1)fail('ADDITIVE_EVENT_INVALID');
  async function current(){
@@ -99,6 +113,7 @@ async function check(event,get){
   if(changed(auth.base,base).some(n=>!installationPaths.includes(n)))fail('RECOVERY_BASE_DRIFT');
   assert.deepEqual(changed(auth.base,p.head),[p.path]);
   assert.deepEqual(files,[journal,p.path].sort());
+  await eligibility(sha(entry.payload),event);
   const before=git('ls-tree',auth.base,'--',p.path),after=git('ls-tree',p.head,'--',p.path);
   if(!/^100644 blob /.test(before)||!after.startsWith('100644 blob '+p.blob+'\t')||
      git('ls-tree',head,'--',p.path)!==after)fail('RECOVERY_SOURCE_DRIFT');
