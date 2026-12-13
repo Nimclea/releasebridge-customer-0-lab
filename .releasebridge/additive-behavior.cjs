@@ -74,6 +74,9 @@ async function check(event,get){
  const files=changed(base,head);
  if(files.some(n=>controls.includes(n))){
   if(files.some(n=>!controls.includes(n)))fail('MIXED_CONSUMER_MAINTENANCE');
+  for(const name of controls){
+   if(!git('ls-tree',head,'--',name).startsWith('100644 blob '))fail('ADDITIVE_CONTROL_REMOVED_OR_REPLACED');
+  }
   const reviews=[];
   for(let page=1;;page++){
    const rows=await get('/pulls/'+pr+'/reviews?per_page=100&page='+page);
@@ -107,6 +110,8 @@ async function main(){
  const base=process.env.RB_BASE_SHA,head=process.env.RB_HEAD_SHA,pr=Number(process.env.RB_PR_NUMBER);
  if(process.env.GITHUB_REPOSITORY!==repo||process.env.RB_BASE_REF!==branch||!oid(base)||!oid(head)||
     !Number.isSafeInteger(pr)||pr<1)fail('ADDITIVE_EVENT_INVALID');
+ if(process.env.GITHUB_EVENT_NAME!=='pull_request_target'||git('rev-parse','HEAD')!==base)
+  fail('TRUSTED_BASE_CHECKOUT_REQUIRED');
  git('fetch','--no-tags','origin','refs/pull/'+pr+'/head');
  if(git('rev-parse','FETCH_HEAD')!==head)fail('PR_HEAD_CHANGED_DURING_FETCH');
  git('merge-base','--is-ancestor',base,head);
