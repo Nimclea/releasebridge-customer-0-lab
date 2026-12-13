@@ -16,6 +16,43 @@ function git(...args){const r=cp.spawnSync('git',args,{encoding:'utf8',timeout:3
 function bytesAt(ref,p){if(!safePath(p))fail('UNSAFE_PATH');const r=cp.spawnSync('git',['show',ref+':'+p],{encoding:null,timeout:30000,maxBuffer:4*1024*1024});if(r.status!==0)fail('BLOB_MISSING:'+p);return r.stdout;}
 function jsonAt(ref,p){try{return JSON.parse(bytesAt(ref,p).toString('utf8'));}catch(e){fail('JSON_INVALID:'+p);}}
 function canonical(x){if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';if(x&&typeof x==='object')return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';return JSON.stringify(x);}
+function verifyAdditiveSet(set,repo,branch,{historical=false}={}){
+ if(set?.schema!=='RB_BEHAVIOR_CLAIM_SET_V1'||set.repository!==repo||set.branch!==branch||!Array.isArray(set.history)||set.history.length>4096)fail('CLAIM_SET_BINDING');
+ if(!set.history.length)return {state:'READY_NO_ACCEPTED_BEHAVIOR_CLAIMS',claims:[],head:null};
+ if(typeof set.acceptance_public_key!=='string'||!set.acceptance_public_key)fail('PRODUCT_ACCEPTANCE_KEY_UNAVAILABLE');
+ if(typeof process.env.RB_ACCEPTANCE_PUBLIC_KEY!=='string'||!process.env.RB_ACCEPTANCE_PUBLIC_KEY||set.acceptance_public_key.replace(/\\n/g,'\n')!==process.env.RB_ACCEPTANCE_PUBLIC_KEY.replace(/\\n/g,'\n'))fail('PRODUCT_ACCEPTANCE_TRUST_ANCHOR_MISMATCH');
+ let key;try{key=crypto.createPublicKey(set.acceptance_public_key.replace(/\\n/g,'\n'));}catch{fail('PRODUCT_ACCEPTANCE_KEY_INVALID');}
+ if(key.asymmetricKeyType!=='ed25519')fail('PRODUCT_ACCEPTANCE_KEY_TYPE');
+ let parent=null;const ids=new Set(),latest=new Map(),behaviorLatest=new Map(),usedBlobs=new Map(),claims=[];
+ for(let i=0;i<set.history.length;i++){
+  const e=set.history[i];if(!e||typeof e.payload!=='string'||typeof e.signature!=='string'||!/^[A-Za-z0-9_-]+$/.test(e.signature))fail('ENVELOPE_INVALID');
+  const raw=Buffer.from(e.payload,'utf8');if(!crypto.verify(null,raw,key,Buffer.from(e.signature,'base64url')))fail('PRODUCT_ACCEPTANCE_SIGNATURE_INVALID');
+  let p;try{p=JSON.parse(e.payload);}catch{fail('PAYLOAD_JSON');}
+  if(!['RB_AGENT_FIX_ACCEPTED_V1','RB_AGENT_FIX_ACCEPTED_V2'].includes(p.schema)||p.repo!==repo||p.branch!==branch||!safePath(p.path)||!/^[a-f0-9]{40}$/.test(p.blob||'')||!/^[a-f0-9]{40}$/.test(p.head||'')||typeof p.issuer!=='string'||!p.issuer||!Number.isSafeInteger(p.issued_at)||!Number.isSafeInteger(p.expires_at)||p.expires_at<=p.issued_at||p.expires_at-p.issued_at>604800)fail('ACCEPTANCE_PAYLOAD_INVALID');
+  const digest=sha(raw);if(ids.has(digest))fail('HISTORY_REPLAY');ids.add(digest);
+  const legacy=p.schema==='RB_AGENT_FIX_ACCEPTED_V1',claimId=legacy?'legacy:'+p.path:p.claim_id;
+  if(legacy&&i!==0)fail('LEGACY_REPLACEMENT_REQUIRES_SUCCESSION');
+  if(!legacy&&(typeof claimId!=='string'||!/^[-\w:.\/]{1,200}$/.test(claimId)||p.parent!==parent))fail('HISTORY_PARENT_OR_CLAIM_INVALID');
+  const prior=latest.get(claimId);if(!legacy&&(p.revision!==(prior?prior.revision+1:1)||p.predecessor!==(prior?prior.digest:null)))fail('CLAIM_SUCCESSION');
+  if(prior&&prior.path!==p.path)fail('CLAIM_PATH_CHANGED');
+  for(const [other,v] of latest)if(other!==claimId&&((v.path===p.path&&(!p.behavior||!behaviorLatest.has(other)))||v.path.startsWith(p.path+'/')||p.path.startsWith(v.path+'/')))fail('CLAIM_PATH_CONFLICT');
+  const used=usedBlobs.get(claimId)||new Set();if(used.has(p.blob))fail('CLAIM_ROLLBACK');used.add(p.blob);usedBlobs.set(claimId,used);
+  if(p.behavior){
+   if(legacy||p.behavior.schema!=='RB_ACCEPTED_BEHAVIOR_V1'||p.behavior.claim_id!==claimId||p.behavior.revision!==p.revision||p.behavior.predecessor!==p.predecessor||p.behavior.source?.repo!==repo||p.behavior.source?.branch!==branch||p.behavior.source?.path!==p.path||p.behavior.source?.blob!==p.blob||p.behavior.source?.head!==p.head)fail('BEHAVIOR_ACCEPTANCE_BINDING');
+   if(p.behavior.k4?.outcome!=='PRESERVE'||p.behavior.k4?.reason_code!=='AFFECTED_CLAIM_REPROVEN_CURRENT'||!/^[A-F0-9]{64}$/.test(p.behavior.k4?.decision_id||''))fail('ORIGINAL_K4_RECEIPT_INVALID');
+   const k5=p.behavior.k5;if(k5?.schema!=='RB_K5_BEHAVIOR_EVIDENCE_V1'||k5.status!=='QUALIFIED'||!/^[a-f0-9]{64}$/.test(k5.evidence_digest||'')||!/^[a-f0-9]{64}$/.test(k5.regression_digest||'')||!k5.execution_ref||k5.impact_complete!==true||!Array.isArray(k5.negative_controls)||k5.negative_controls.length<1)fail('K5_EVIDENCE_UNAVAILABLE');
+   const tests=p.behavior.tests;if(!Array.isArray(tests)||tests.length<1||tests.length>32)fail('REGRESSION_SUITE_MISSING');
+   const names=new Set();for(const t of tests){if(!t||typeof t.name!=='string'||names.has(t.name)||!safePath(t.name)||typeof t.bytes_base64!=='string'||t.bytes_base64.length>350000||!/^[a-f0-9]{64}$/.test(t.sha256||''))fail('TEST_BUNDLE_INVALID');names.add(t.name);const b=Buffer.from(t.bytes_base64,'base64');if(b.length>256*1024||sha(b)!==t.sha256)fail('TEST_BUNDLE_DIGEST');}
+   const suiteDigest=sha(Buffer.from(canonical(tests),'utf8'));if(suiteDigest!==k5.regression_digest||p.behavior.regression_digest!==suiteDigest)fail('REGRESSION_EVIDENCE_BINDING');
+   if(!historical&&p.expires_at<=Math.floor(Date.now()/1000))fail('NEW_ACCEPTANCE_EXPIRED');
+   behaviorLatest.set(claimId,{claim_id:claimId,revision:p.revision,digest,source:p.behavior.source,tests,k5,k4:p.behavior.k4});
+  }else if(behaviorLatest.has(claimId))fail('BEHAVIOR_CLAIM_DOWNGRADE');
+  latest.set(claimId,{revision:legacy?1:p.revision,digest,path:p.path,blob:p.blob});parent=digest;
+ }
+ claims.push(...behaviorLatest.values());claims.sort((a,b)=>a.claim_id.localeCompare(b.claim_id));
+ return {state:claims.length?'ACCEPTED_BEHAVIOR_CLAIMS':'READY_NO_ACCEPTED_BEHAVIOR_CLAIMS',claims,head:parent};
+}
+
 function prepareInput({root,sourceRef,claims}){
  if(!path.isAbsolute(root))fail('SANDBOX_INPUT_PATH_INVALID');
  const testsRoot=path.join(root,'__accepted_tests__');fs.mkdirSync(path.join(root,'src'),{recursive:true});fs.mkdirSync(testsRoot,{recursive:true});let total=0;const dirs=new Set([root,path.join(root,'src'),testsRoot]);
@@ -79,8 +116,8 @@ async function check(event,get,eligibility=currentActivation){
  const baseSet=jsonAt(base,journal),nextSet=jsonAt(head,journal);
  const inherited=jsonAt(base,original);
  verifySet(inherited,repo,branch,{historical:true});
- verifySet(baseSet,repo,branch,{historical:true});
- const next=verifySet(nextSet,repo,branch,{historical:true});
+ verifyAdditiveSet(baseSet,repo,branch,{historical:true});
+ const next=verifyAdditiveSet(nextSet,repo,branch,{historical:true});
  if(!inherited.history.length||sha(inherited.history[0].payload)!==r01||
     nextSet.acceptance_public_key!==inherited.acceptance_public_key||
     baseSet.acceptance_public_key!==nextSet.acceptance_public_key)fail('ADDITIVE_ANCHOR_MISMATCH');
@@ -161,4 +198,4 @@ async function main(){
  }finally{fs.rmSync(workspace,{recursive:true,force:true});}
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={check,admittedCompletion,requireOwnerReview};
+module.exports={verifyAdditiveSet,check,admittedCompletion,requireOwnerReview};
