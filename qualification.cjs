@@ -30,10 +30,12 @@ global.fetch=async(input,opts)=>{const u=new URL(input),prefix='/repos/'+repo.fu
  const rows={[prefix]:repo,[prefix+'/git/ref/heads/main']:{object:{sha:event.base}},[prefix+'/pulls/19']:pr(19,event.base,event.head),
  [prefix+'/pulls/15']:pr(15,${JSON.stringify(acceptedBase)},${JSON.stringify(repair)})};
  assert.ok(Object.hasOwn(rows,u.pathname));return Response.json(rows[u.pathname]);};`);
+const anchor=JSON.parse(git('show',acceptedBase+':.releasebridge/behavior-claims.json')).acceptance_public_key;
+assert.equal(require('node:crypto').createHash('sha256').update(anchor).digest('hex'),'14f6b54ffed7301cdb5ba3b3a33b69b0b5e2bd8842c52bd7d0a6a7dd1befeed1');
 for(const [guard,expected] of [['verify-pr','PASS_PROTECTED_UNIT_PRESERVED'],['behavior-check','PASS_ENFORCED_CLAIMS=1'],['additive-behavior','PASS_ENFORCED_CLAIMS=2']]){
  const dir=path.join(tmp,guard);exec(tmp,['init',dir]);exec(dir,['remote','add','origin',remote]);
  exec(dir,['fetch','--no-tags','origin','refs/heads/main']);exec(dir,['checkout','--detach',q.base]);
- const env={...process.env,GITHUB_EVENT_NAME:'pull_request_target',GITHUB_REPOSITORY:repo,RB_BASE_REF:'main',RB_PR_NUMBER:'19',RB_BASE_SHA:q.base,RB_HEAD_SHA:q.head,ACTIONS_ID_TOKEN_REQUEST_URL:'https://fixture.invalid/token',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'fixture',GH_TOKEN:'fixture'};
+ const env={...process.env,RB_ACCEPTANCE_PUBLIC_KEY:anchor,GITHUB_EVENT_NAME:'pull_request_target',GITHUB_REPOSITORY:repo,RB_BASE_REF:'main',RB_PR_NUMBER:'19',RB_BASE_SHA:q.base,RB_HEAD_SHA:q.head,ACTIONS_ID_TOKEN_REQUEST_URL:'https://fixture.invalid/token',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'fixture',GH_TOKEN:'fixture'};
  const args=guard==='additive-behavior'?['--require',fixture]:[];
  const r=cp.spawnSync(process.execPath,[...args,'.releasebridge/'+guard+'.cjs'],{cwd:dir,env,encoding:'utf8'});
  assert.equal(r.status,0,r.stdout+r.stderr);assert(r.stdout.includes(expected),r.stdout);
