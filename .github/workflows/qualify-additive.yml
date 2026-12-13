@@ -2,7 +2,7 @@ name: Independent additive source qualification
 
 on:
   push:
-    branches: [qualification/additive-base-e43db64]
+    branches: [qualification/r02-joint-guard]
 
 permissions:
   contents: read
