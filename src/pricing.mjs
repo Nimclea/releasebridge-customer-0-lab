@@ -4,7 +4,7 @@ export function lineTotalCents(unitCents, quantity) {
   nonnegativeInteger(unitCents, 'unitCents');
   positiveInteger(quantity, 'quantity');
   if (!Number.isSafeInteger(unitCents * quantity)) throw new RangeError('Total exceeds safe integer');
-  return unitCents;
+  return unitCents * quantity;
 }
 
 export function taxCents(lineAmounts, basisPoints, rounding) {
