@@ -1,43 +1,43 @@
 'use strict';
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict');
-const q=require('./qualification-input.json'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'rb-joint-'));
-const remote=path.join(tmp,'objects.git'),build=path.join(tmp,'build');
-const repo='Nimclea/releasebridge-customer-0-lab',repair='6924c5802b6133335d9d5728e2c77d49c60b60b5',old='bd7cb734e708ca0503f98826472bd38486315c4a',acceptedBase='f4c679ae337a19d063e980238d42f47230023190';
-const exec=(cwd,args,input)=>cp.execFileSync('git',args,{cwd,input,encoding:'utf8'}).trim();
-exec(tmp,['init',build]);const git=(...a)=>exec(build,a);
-git('fetch','--no-tags','https://github.com/'+repo+'.git','refs/pull/18/head');
-assert.equal(git('rev-parse','FETCH_HEAD'),q.original);assert.equal(git('rev-parse',q.original+'^2'),repair);
-function object(type,key){return exec(build,['hash-object','-w','-t',type,'--stdin'],Buffer.from(q.objects[key],'base64'));}
-const checker=object('blob','checker');git('read-tree',old);
-git('update-index','--cacheinfo','100644,'+checker+',.releasebridge/additive-behavior.cjs');
-const bt=git('write-tree');assert.equal(object('commit','baseCommit'),q.base);assert.equal(git('rev-parse',q.base+'^{tree}'),bt);
-for(const n of ['src/pricing.mjs','.releasebridge/additive-claims.json'])git('update-index','--cacheinfo','100644,'+git('rev-parse',q.original+':'+n)+','+n);
-assert.equal(git('write-tree'),q.tree);assert.equal(object('commit','linearCommit'),q.head);
-assert.equal(git('rev-list','--parents','-n','1',q.head),q.head+' '+q.base);
-assert.equal(cp.spawnSync('git',['merge-base','--is-ancestor',repair,q.head],{cwd:build}).status,1);
-exec(tmp,['init','--bare',remote]);git('push',remote,q.base+':refs/heads/main',q.head+':refs/pull/19/head',repair+':refs/pull/15/head');
-const fixture=path.join(tmp,'readback.cjs');
-fs.writeFileSync(fixture,`const assert=require('node:assert/strict');
-const repo={id:1441046166,owner:{id:210114408},full_name:${JSON.stringify(repo)},default_branch:'main'};
-const event={base:process.env.RB_BASE_SHA,head:process.env.RB_HEAD_SHA,pr:19};
-const receipt='2e64062e3e524cd5a3813dd21f90252e278d36c54d46538d65081a8ff66d5cee';
-const scope='https://nimclea-releasebridge.onrender.com/native/behavior/eligibility/'+[receipt,event.base,event.head,event.pr].join('/');
-global.fetch=async(input,opts)=>{const u=new URL(input),prefix='/repos/'+repo.full_name;
- if(u.origin==='https://fixture.invalid'){assert.equal(u.searchParams.get('audience'),scope);return Response.json({value:'fixture'});}
- if(u.href===scope){assert.equal(opts.headers.Authorization,'Bearer fixture');return Response.json({...event,state:'CURRENT',receipt});}
- assert.equal(u.origin,'https://api.github.com');
- const pr=(number,base,head)=>({number,state:'open',base:{ref:'main',sha:base,repo},head:{sha:head,repo}});
- const rows={[prefix]:repo,[prefix+'/git/ref/heads/main']:{object:{sha:event.base}},[prefix+'/pulls/19']:pr(19,event.base,event.head),
- [prefix+'/pulls/15']:pr(15,${JSON.stringify(acceptedBase)},${JSON.stringify(repair)})};
- assert.ok(Object.hasOwn(rows,u.pathname));return Response.json(rows[u.pathname]);};`);
-const anchor=JSON.parse(git('show',acceptedBase+':.releasebridge/behavior-claims.json')).acceptance_public_key;
-assert.equal(require('node:crypto').createHash('sha256').update(anchor).digest('hex'),'14f6b54ffed7301cdb5ba3b3a33b69b0b5e2bd8842c52bd7d0a6a7dd1befeed1');
-for(const [guard,expected] of [['verify-pr','PASS_PROTECTED_UNIT_PRESERVED'],['behavior-check','PASS_ENFORCED_CLAIMS=1'],['additive-behavior','PASS_ENFORCED_CLAIMS=2']]){
- const dir=path.join(tmp,guard);exec(tmp,['init',dir]);exec(dir,['remote','add','origin',remote]);
- exec(dir,['fetch','--no-tags','origin','refs/heads/main']);exec(dir,['checkout','--detach',q.base]);
- const env={...process.env,RB_ACCEPTANCE_PUBLIC_KEY:anchor,GITHUB_EVENT_NAME:'pull_request_target',GITHUB_REPOSITORY:repo,RB_BASE_REF:'main',RB_PR_NUMBER:'19',RB_BASE_SHA:q.base,RB_HEAD_SHA:q.head,ACTIONS_ID_TOKEN_REQUEST_URL:'https://fixture.invalid/token',ACTIONS_ID_TOKEN_REQUEST_TOKEN:'fixture',GH_TOKEN:'fixture'};
- const args=guard==='additive-behavior'?['--require',fixture]:[];
- const r=cp.spawnSync(process.execPath,[...args,'.releasebridge/'+guard+'.cjs'],{cwd:dir,env,encoding:'utf8'});
- assert.equal(r.status,0,r.stdout+r.stderr);assert(r.stdout.includes(expected),r.stdout);
- console.log('QUALIFICATION_ONLY '+q.head+' '+guard+' '+r.stdout.trim());
+const fs=require('node:fs'),cp=require('node:child_process'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const q=require('./qualification-input.json'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'rb-growth-')),cust=path.join(tmp,'customer');
+const repo='Nimclea/releasebridge-customer-0-lab',base='5390ba619892d1e2790be1ff39d062b7de350ed1',maintenance='87fd73b6da48a479dceefdaed247647df2ea1f1e';
+const exec=(cwd,args,input)=>cp.execFileSync('git',args,{cwd,input,encoding:'utf8'}).trim(),git=(...a)=>exec(cust,a);
+exec(tmp,['init',cust]);git('fetch','--no-tags','https://github.com/'+repo+'.git',base);git('checkout','--detach',base);
+const write=(f,b)=>{fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,b);};
+const decode=k=>Buffer.from(q[k],'base64'),guardPath='.releasebridge/additive-behavior.cjs';
+write(path.join(cust,guardPath),decode('guard'));git('add',guardPath);const tree=git('write-tree');
+assert.equal(exec(cust,['hash-object','-t','commit','-w','--stdin'],decode('commit')),maintenance);
+assert.equal(git('rev-parse',maintenance+'^{tree}'),tree);
+const bare=path.join(tmp,'remote.git');exec(tmp,['init','--bare',bare]);git('push',bare,base+':refs/heads/main',maintenance+':refs/pull/45/head');
+const metadata=path.join(tmp,'metadata.cjs');
+write(metadata,`global.fetch=async url=>{const p=new URL(url),repo={id:1441046166,owner:{id:210114408},full_name:'Nimclea/releasebridge-customer-0-lab',default_branch:'main'};
+const k='/repos/'+repo.full_name;const data={[k]:repo,[k+'/git/ref/heads/main']:{object:{sha:'${base}'}},[k+'/pulls/45']:{number:45,state:'open',base:{sha:'${base}',repo,ref:'main'},head:{sha:'${maintenance}',repo}},[k+'/pulls/45/reviews']:[{id:1,user:{id:210114408},commit_id:'${maintenance}',state:'APPROVED'}]};
+if(!Object.hasOwn(data,p.pathname))throw Error(p.pathname);return Response.json(data[p.pathname]);};`);
+const original=JSON.parse(git('show',base+':.releasebridge/behavior-claims.json')),active=JSON.parse(git('show',base+':.releasebridge/additive-claims.json'));
+assert.equal(crypto.createHash('sha256').update(original.acceptance_public_key).digest('hex'),'14f6b54ffed7301cdb5ba3b3a33b69b0b5e2bd8842c52bd7d0a6a7dd1befeed1');
+const env={...process.env,GITHUB_REPOSITORY:repo,GITHUB_EVENT_NAME:'pull_request_target',RB_BASE_REF:'main',RB_BASE_SHA:base,RB_HEAD_SHA:maintenance,RB_PR_NUMBER:'45',RB_ACCEPTANCE_PUBLIC_KEY:original.acceptance_public_key,GH_TOKEN:'fixture'};
+for(const [guard,marker] of [['verify-pr','PASS_PROTECTED_UNIT_PRESERVED'],['behavior-check','PASS_ENFORCED_CLAIMS=1'],['additive-behavior','PASS_ENFORCED_CLAIMS=2']]){
+ const dir=path.join(tmp,guard);exec(tmp,['init',dir]);exec(dir,['remote','add','origin',bare]);exec(dir,['fetch','origin',base]);exec(dir,['checkout','--detach',base]);
+ const out=cp.execFileSync(process.execPath,['--require',metadata,'.releasebridge/'+guard+'.cjs'],{cwd:dir,env,encoding:'utf8'});
+ assert(out.includes(marker));console.log('QUALIFICATION_ONLY maintenance '+out.trim());
 }
+git('checkout','--detach',maintenance);git('config','user.name','Qualification');git('config','user.email','fixture@invalid.example');
+const file=path.join(cust,'src/orders.mjs'),src=fs.readFileSync(file,'utf8');assert(src.includes('return raw.trim();'));
+write(file,src.replace('return raw.trim();','return raw.trim().toUpperCase();'));git('add','src/orders.mjs');git('commit','-m','Isolated R03 qualification input');
+const head=git('rev-parse','HEAD');
+write(path.join(tmp,'scripts/produce-successor-proof.mjs'),decode('producer'));write(path.join(tmp,'installation-service/successor-contract.mjs'),decode('contracts'));
+const proof=cp.execFileSync(process.execPath,['scripts/produce-successor-proof.mjs'],{cwd:tmp,encoding:'utf8',env:{...env,RB_BASE:maintenance,RB_HEAD:head,RB_PR:'46',RB_CLAIM:'RB0-R03-SKU-NORMALIZATION'}});
+const raw=Buffer.from(proof.split(/\r?\n/).filter(l=>l.startsWith('RB_SUCCESSOR_CHUNK=')).map(l=>l.slice(19)).join(''),'base64');
+const digest=crypto.createHash('sha256').update(raw).digest('hex');assert(proof.includes('RB_SUCCESSOR_SHA256='+digest));
+const record=JSON.parse(raw);assert.deepEqual(record.rows.map(x=>x.kind),['NEGATIVE_CONTROL','POSITIVE']);
+console.log('QUALIFICATION_ONLY R03 producer '+digest+' head '+head);
+const legacy=require(path.join(cust,'.releasebridge/behavior-check.cjs'));process.env.RB_ACCEPTANCE_PUBLIC_KEY=original.acceptance_public_key;
+const existing=legacy.verifySet(active,repo,'main',{historical:true});assert.equal(existing.claims.length,2);
+const root=fs.mkdtempSync('/tmp/rb-suite-'),input=path.join(root,'input');fs.chmodSync(root,0o755);
+fs.cpSync(path.join(cust,'src'),path.join(input,'src'),{recursive:true});write(path.join(input,'__isolation_preflight__.mjs'),legacy.ISOLATION_PREFLIGHT);
+const tests=existing.claims.flatMap(c=>c.tests.map(t=>{write(path.join(input,'__accepted_tests__',t.name+'.test.mjs'),Buffer.from(t.bytes_base64,'base64'));return t.name+'.test.mjs';}));
+write(path.join(input,'__accepted_tests__/claims/R03.test.mjs'),fs.readFileSync(path.join(cust,'test/claims/R03.test.mjs')));
+tests.push('claims/R03.test.mjs');process.env.RB_HEAD_SHA=head;
+const run=legacy.runIsolatedSuite({inputPath:input,testFiles:tests,runId:'rb-'+crypto.randomBytes(16).toString('hex')});
+assert.equal(run.tests,3);console.log('QUALIFICATION_ONLY cumulative isolated behaviors '+run.tests+' '+run.logs_sha256);

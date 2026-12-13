@@ -2,7 +2,7 @@ name: Independent additive source qualification
 
 on:
   push:
-    branches: [qualification/r02-joint-guard]
+    branches: [qualification/cumulative-growth]
 
 permissions:
   contents: read
