@@ -105,8 +105,8 @@ async function check(event,get,eligibility=currentActivation){
      !Number.isSafeInteger(auth.pr)||auth.pr<1)fail('ADDITIVE_ACCEPTANCE_OUT_OF_SCOPE');
   if(p.expires_at*1000<=Date.now()&&!admittedCompletion(entry,completedReceipts))fail('NEW_ACCEPTANCE_EXPIRED_OR_FUTURE');
   const source=await get('/pulls/'+auth.pr);
-  if(source.state!=='open'||source.base.repo.id!==1441046166||source.head.repo.id!==1441046166||
-     source.head.sha!==p.head||source.base.ref!==branch||source.base.sha!==base)fail('REPAIR_BINDING_CHANGED');
+  if(source.number!==auth.pr||source.state!=='open'||source.base.repo.id!==1441046166||source.head.repo.id!==1441046166||
+     source.head.sha!==p.head||source.base.ref!==branch||(source.base.sha!==auth.base && source.base.sha!==base))fail('REPAIR_BINDING_CHANGED');
   git('merge-base','--is-ancestor',auth.base,base);
   git('merge-base','--is-ancestor',auth.base,p.head);
   git('merge-base','--is-ancestor',p.head,head);
