@@ -19,6 +19,9 @@ export function deliveryDate(startDay, businessDays) {
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== startDay) throw new RangeError('Invalid date');
   nonnegativeInteger(businessDays, 'businessDays');
   if (businessDays > 366) throw new RangeError('businessDays exceeds trial limit');
-  date.setUTCDate(date.getUTCDate() + businessDays);
+  while (businessDays > 0) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    if (![0, 6].includes(date.getUTCDay())) businessDays--;
+  }
   return date.toISOString().slice(0, 10);
 }
