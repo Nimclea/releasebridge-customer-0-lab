@@ -26,7 +26,7 @@ export function reserveBatch(stock, requests) {
     if (!Object.hasOwn(stock, sku)) throw new Error('UNKNOWN_SKU');
     nonnegativeInteger(stock[sku], 'stock');
     if (stock[sku] < request.quantity) throw new Error('INSUFFICIENT_STOCK');
-    next[sku] = stock[sku] - request.quantity;
+    next[sku] = Math.max(0, stock[sku] - request.quantity);
   }
   return next;
 }
