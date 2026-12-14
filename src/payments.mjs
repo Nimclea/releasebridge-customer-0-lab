@@ -11,7 +11,11 @@ export function canRefund(capturedCents, refundedCents, requestedCents) {
 export function applyPayment(events, payment) {
   if (!Array.isArray(events) || typeof payment?.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(payment.id)) throw new TypeError('Invalid payment');
   positiveInteger(payment.amountCents, 'amountCents');
-  if (events.some(e => e.id === payment.id)) return events.map(e => ({ ...e }));
+  const existing = events.find(e => e.id === payment.id);
+  if (existing) {
+    if (existing.amountCents !== payment.amountCents) throw new Error('PAYMENT_ID_CONFLICT');
+    return events.map(e => ({ ...e }));
+  }
   return [...events.map(e => ({ ...e })), { id: payment.id, amountCents: payment.amountCents }];
 }
 
