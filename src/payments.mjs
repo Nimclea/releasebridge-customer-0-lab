@@ -22,6 +22,5 @@ export function applyPayment(events, payment) {
 export function paymentState(totalCents, paidCents) {
   nonnegativeInteger(totalCents, 'totalCents');
   nonnegativeInteger(paidCents, 'paidCents');
-  if (paidCents >= totalCents) return 'paid';
-  return paidCents === 0 ? 'unpaid' : 'partial';
+  return paidCents >= totalCents ? 'paid' : 'unpaid';
 }
