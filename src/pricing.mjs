@@ -25,5 +25,5 @@ export function taxCents(lineAmounts, basisPoints, rounding) {
 export function discountedTotalCents(subtotalCents, discountCents) {
   nonnegativeInteger(subtotalCents, 'subtotalCents');
   nonnegativeInteger(discountCents, 'discountCents');
-  return Math.max(0, subtotalCents - discountCents);
+  return subtotalCents - discountCents;
 }
