@@ -10,7 +10,7 @@ export function retryDelayMs(attempt, initialMs, capMs) {
   nonnegativeInteger(initialMs, 'initialMs');
   nonnegativeInteger(capMs, 'capMs');
   if (attempt > 30) throw new RangeError('attempt exceeds trial limit');
-  return Math.min(capMs, initialMs * 2 ** (attempt - 1));
+  return initialMs * 2 ** (attempt - 1);
 }
 
 export function deliveryDate(startDay, businessDays) {
