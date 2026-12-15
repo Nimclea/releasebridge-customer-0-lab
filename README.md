@@ -71,3 +71,5 @@ node tools/lab.mjs check --through R01
 测试可能在同一文件内新增修复；单 Blob 永久锁定若阻碍合法后续修复，就记录真实产品缺口。
 
 C2 未来的有界升级合同可单独运行 `node tools/lab.mjs c2`；初始包不会自动执行或接受该升级。
+
+Run the cumulative behavior checks with `node tools/lab.mjs check --through R12`.
