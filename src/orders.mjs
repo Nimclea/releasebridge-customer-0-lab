@@ -11,8 +11,7 @@ export function canTransition(from, to) {
     submitted: ['paid', 'cancelled'],
     paid: ['shipped', 'refunded'],
     shipped: ['delivered'],
-    delivered: [], refunded: [],
-    cancelled: [] // Terminal state: cancelled orders cannot reopen.
+    delivered: [], refunded: [], cancelled: ['submitted']
   };
   return (transitions[from] ?? []).includes(to);
 }
