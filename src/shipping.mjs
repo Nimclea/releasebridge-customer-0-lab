@@ -1,8 +1,11 @@
 import { nonnegativeInteger, positiveInteger } from './shared.mjs';
 
-export function retryAttempts(requested) {
+export function retryAttempts(requested, options) {
   nonnegativeInteger(requested, 'requested');
-  return requested;
+  const maxAttempts = options?.maxAttempts;
+  if (maxAttempts === undefined) return requested;
+  nonnegativeInteger(maxAttempts, 'maxAttempts');
+  return Math.min(requested, maxAttempts);
 }
 
 export function retryDelayMs(attempt, initialMs, capMs) {
