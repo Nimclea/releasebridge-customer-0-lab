@@ -5,7 +5,7 @@ export function canRefund(capturedCents, refundedCents, requestedCents) {
   nonnegativeInteger(refundedCents, 'refundedCents');
   positiveInteger(requestedCents, 'requestedCents');
   if (refundedCents > capturedCents) throw new RangeError('Invalid refund history');
-  return requestedCents <= capturedCents - refundedCents;
+  return requestedCents <= capturedCents;
 }
 
 export function applyPayment(events, payment) {
