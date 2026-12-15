@@ -15,11 +15,7 @@ export function taxCents(lineAmounts, basisPoints, rounding) {
   if (!['per-line', 'per-invoice'].includes(rounding)) throw new Error('ROUNDING_DECISION_REQUIRED');
   const total = lineAmounts.reduce((a, b) => a + b, 0);
   if (!Number.isSafeInteger(total * basisPoints)) throw new RangeError('Tax exceeds safe integer');
-  if (rounding === 'per-line') {
-    return lineAmounts.reduce((sum, amount) =>
-      sum + Math.round(amount * basisPoints / 10000), 0);
-  }
-  return Math.round(total * basisPoints / 10000);
+  return Math.floor(total * basisPoints / 10000);
 }
 
 export function discountedTotalCents(subtotalCents, discountCents) {
