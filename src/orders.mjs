@@ -2,7 +2,7 @@ import { nonnegativeInteger, positiveInteger } from './shared.mjs';
 
 export function normalizeSku(raw) {
   if (typeof raw !== 'string' || !/^[a-z0-9-]+$/i.test(raw.trim())) throw new TypeError('Invalid SKU');
-  return raw.trim().toUpperCase();
+  return raw.trim();
 }
 
 export function canTransition(from, to) {
